@@ -2,6 +2,8 @@
 
 ## Zero-dependency JavaScript libraries for directional 3D haptic pulsing (mobile navigator.vibrate() + gamepad/joystick haptics) and spatial 3D audio wrapping over existing sound functions, paired with a centered Shoemake arcball quaternion virtual trackball demo.
 
+[Demo](https://linkowski.itch.io/spatiallibs)
+
 ### Architecture Overview
 
 The codebase is split into two standalone ES modules and a JSON spatial preset schema, plus a self-contained browser demo (index.html):
