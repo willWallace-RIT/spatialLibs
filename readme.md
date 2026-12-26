@@ -4,7 +4,7 @@
 
 [Demo](https://linkowski.itch.io/spatiallibs)
 
-![haptic vib and 3d sound library]()
+![haptic vib and 3d sound library](https://github.com/willWallace-RIT/spatialLibs/blob/main/3dsound.png)
 
 ### Architecture Overview
 
