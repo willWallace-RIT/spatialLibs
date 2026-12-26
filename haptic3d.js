@@ -6,7 +6,11 @@ export class Haptic3D {
         this.lastReport = 'Ready';
       }
 
-      /** Convert a quaternion {w, x, y, z} to its rotated +Z surface normal. */
+      static normalizeVec(v) {
+        const len = Math.hypot(v.x, v.y, v.z) || 1;
+        return { x: v.x / len, y: v.y / len, z: v.z / len };
+      }
+
       static toNormal(q) {
         const x = 2 * (q.x * q.z + q.w * q.y);
         const y = 2 * (q.y * q.z - q.w * q.x);
@@ -14,12 +18,6 @@ export class Haptic3D {
         return Haptic3D.normalizeVec({ x, y, z });
       }
 
-      static normalizeVec(v) {
-        const len = Math.hypot(v.x, v.y, v.z) || 1;
-        return { x: v.x / len, y: v.y / len, z: v.z / len };
-      }
-
-      /** Quaternion math helpers for smooth Shoemake arcball rotation. */
       static qIdentity() {
         return { w: 1, x: 0, y: 0, z: 0 };
       }
@@ -52,35 +50,29 @@ export class Haptic3D {
         return { x: res.x, y: res.y, z: res.z };
       }
 
-      /**
-       * Mobile vibration via navigator.vibrate(pattern).
-       * Encodes directional X/Y/Z axis weights into pulse/pause timing.
-       */
-      pulseMobile(dirVec3, intensity = 1.0, durationMs = 120) {
-        const n = Haptic3D.normalizeVec(dirVec3);
-        const clampedIntensity = Math.max(0.1, Math.min(1, intensity));
-        const base = Math.max(20, Math.round(durationMs * clampedIntensity));
+      /** Mobile vibration via navigator.vibrate(pattern). */
+      pulseMobile(direction, options = {}) {
+        const n = Haptic3D.normalizeVec(direction);
+        const intensity = options.intensity !== undefined ? options.intensity : 1.0;
+        const durationMs = options.durationMs !== undefined ? options.durationMs : 130;
+        const base = Math.max(20, Math.round(durationMs * Math.max(0.1, Math.min(1, intensity))));
         const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
 
         let pattern;
         if (ax >= ay && ax >= az) {
-          // Horizontal L/R: double crisp tap (asymmetric gap for -X vs +X)
           const gap = n.x >= 0 ? 35 : 70;
           pattern = [Math.round(base * 0.45), gap, Math.round(base * 0.65)];
         } else if (ay >= ax && ay >= az) {
-          // Vertical Up/Down: rising or falling cadence
           pattern = n.y >= 0
             ? [Math.round(base * 0.3), 30, Math.round(base * 0.8)]
             : [Math.round(base * 0.8), 30, Math.round(base * 0.3)];
         } else {
-          // Depth Front/Back: single solid pulse or triple soft tap
           pattern = n.z >= 0
             ? [base]
             : [Math.round(base * 0.3), 30, Math.round(base * 0.3), 30, Math.round(base * 0.3)];
         }
 
-        const supported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-        if (supported) {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           try {
             navigator.vibrate(pattern);
             this.lastReport = `Mobile vibrate [${pattern.join(',')}]ms`;
@@ -94,15 +86,13 @@ export class Haptic3D {
         return { ok: false, api: 'unsupported', pattern };
       }
 
-      /**
-       * Gamepad/Joystick dual-rumble vibration via vibrationActuator.playEffect().
-       * Maps X/Y/Z normal direction to asymmetric strong (low-freq) / weak (high-freq) motors.
-       */
-      pulseJoystick(dirVec3, intensity = 1.0, durationMs = 180, gamepadIndex = null) {
-        const n = Haptic3D.normalizeVec(dirVec3);
-        const amp = Math.max(0.05, Math.min(1, intensity));
+      /** Gamepad/Joystick dual-rumble vibration via vibrationActuator.playEffect(). */
+      pulseJoystick(direction, options = {}) {
+        const n = Haptic3D.normalizeVec(direction);
+        const amp = Math.max(0.05, Math.min(1, options.intensity !== undefined ? options.intensity : 1.0));
+        const durationMs = options.durationMs !== undefined ? options.durationMs : 180;
+        const gamepadIndex = options.gamepadIndex !== undefined ? options.gamepadIndex : null;
 
-        // Left/Low-freq strong motor emphasized on -X / -Z; Right/High-freq weak motor on +X / +Y
         const strongMagnitude = Math.max(0, Math.min(1, amp * (0.5 + 0.5 * (-n.x * 0.6 - n.z * 0.4 + 0.25))));
         const weakMagnitude = Math.max(0, Math.min(1, amp * (0.5 + 0.5 * (n.x * 0.6 + n.y * 0.4 + 0.25))));
 
@@ -130,17 +120,11 @@ export class Haptic3D {
         return { ok: false, api: 'no-gamepad', strongMagnitude, weakMagnitude };
       }
 
-      /** Convenience dispatcher invoking whichever outputs are enabled. */
-      pulse(dirVec3, options = {}) {
-        const intensity = options.intensity !== undefined ? options.intensity : 1.0;
-        const durationMs = options.durationMs !== undefined ? options.durationMs : 150;
+      /** Unified entry point dispatching to enabled outputs. */
+      pulse(direction, options = {}) {
         const results = {};
-        if (this.enableMobile) {
-          results.mobile = this.pulseMobile(dirVec3, intensity, durationMs);
-        }
-        if (this.enableJoystick) {
-          results.joystick = this.pulseJoystick(dirVec3, intensity, durationMs, options.gamepadIndex ?? null);
-        }
+        if (this.enableMobile) results.mobile = this.pulseMobile(direction, options);
+        if (this.enableJoystick) results.joystick = this.pulseJoystick(direction, options);
         return results;
       }
     }

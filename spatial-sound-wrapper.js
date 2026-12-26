@@ -10,21 +10,15 @@ export class SpatialSoundWrapper {
 
       getDefaultPreset() {
         return {
-          version: '1.0.0',
+          version: 1,
           distance: 4.0,
           panningModel: 'HRTF',
           distanceModel: 'inverse',
           refDistance: 1.0,
-          maxDistance: 25.0,
+          maxDistance: 50.0,
           rolloffFactor: 1.2,
-          coneInnerAngle: 360,
-          coneOuterAngle: 360,
-          coneOuterGain: 0,
-          soundOffsets: {
-            sonar: { gain: 0.9, pitch: 1.0, distanceScale: 1.0 },
-            click: { gain: 0.85, pitch: 1.0, distanceScale: 0.85 },
-            pulse: { gain: 0.95, pitch: 1.0, distanceScale: 1.15 }
-          }
+          directionMode: 'normal',
+          hapticScale: 1.0
         };
       }
 
@@ -40,11 +34,7 @@ export class SpatialSoundWrapper {
         return this.ctx;
       }
 
-      /**
-       * Preload an AudioBuffer from a URL or generator callback, analyze RMS, peak,
-       * duration, and approximate spectral centroid, then cache it.
-       */
-      async preloadAndAnalyze(id, sourceOrSynthFn) {
+      async preloadAndAnalyze(name, sourceOrSynthFn) {
         const ctx = this.ensureContext();
         let buffer;
 
@@ -57,7 +47,7 @@ export class SpatialSoundWrapper {
         } else if (sourceOrSynthFn instanceof AudioBuffer) {
           buffer = sourceOrSynthFn;
         } else {
-          throw new Error('Invalid source passed to preloadAndAnalyze');
+          throw new Error('Invalid audio source passed to preloadAndAnalyze');
         }
 
         const data = buffer.getChannelData(0);
@@ -74,11 +64,10 @@ export class SpatialSoundWrapper {
         }
         const rms = Math.sqrt(sumSq / Math.max(1, data.length));
         const duration = buffer.duration;
-        // Zero-crossing frequency estimate as lightweight spectral centroid proxy
         const centroidHz = Math.round((zeroCrossings / Math.max(0.001, duration)) * 0.5);
 
         const meta = {
-          id,
+          name,
           duration: Number(duration.toFixed(3)),
           sampleRate: buffer.sampleRate,
           rms: Number(rms.toFixed(4)),
@@ -86,8 +75,8 @@ export class SpatialSoundWrapper {
           centroidHz
         };
 
-        this.buffers.set(id, buffer);
-        this.metadata.set(id, meta);
+        this.buffers.set(name, buffer);
+        this.metadata.set(name, meta);
         return meta;
       }
 
@@ -98,19 +87,16 @@ export class SpatialSoundWrapper {
         }
       }
 
-      createPanner(distanceScale = 1.0) {
+      createPanner() {
         const ctx = this.ensureContext();
         const panner = ctx.createPanner();
         panner.panningModel = this.preset.panningModel || 'HRTF';
         panner.distanceModel = this.preset.distanceModel || 'inverse';
         panner.refDistance = this.preset.refDistance ?? 1.0;
-        panner.maxDistance = this.preset.maxDistance ?? 25.0;
+        panner.maxDistance = this.preset.maxDistance ?? 50.0;
         panner.rolloffFactor = this.preset.rolloffFactor ?? 1.2;
-        panner.coneInnerAngle = this.preset.coneInnerAngle ?? 360;
-        panner.coneOuterAngle = this.preset.coneOuterAngle ?? 360;
-        panner.coneOuterGain = this.preset.coneOuterGain ?? 0;
 
-        const d = (this.preset.distance || 4.0) * distanceScale;
+        const d = this.preset.distance || 4.0;
         const x = this.currentNormal.x * d;
         const y = this.currentNormal.y * d;
         const z = this.currentNormal.z * d;
@@ -125,28 +111,21 @@ export class SpatialSoundWrapper {
         return panner;
       }
 
-      /**
-       * Wrap any existing play callback `(ctx, destinationNode, opts) => void`
-       * so it fires spatialized through an HRTF PannerNode along the active normal.
-       */
-      wrap(playFn, options = {}) {
-        const soundId = options.id || 'default';
+      wrap(name, playFn) {
         return (overrideNormal = null, overrideDistance = null) => {
           const ctx = this.ensureContext();
           if (overrideNormal) this.setNormal(overrideNormal, overrideDistance);
-          const offset = (this.preset.soundOffsets && this.preset.soundOffsets[soundId]) || {};
-          const panner = this.createPanner(offset.distanceScale ?? 1.0);
+          const panner = this.createPanner();
           const gainNode = ctx.createGain();
-          gainNode.gain.setValueAtTime(offset.gain ?? options.gain ?? 0.9, ctx.currentTime);
+          gainNode.gain.setValueAtTime(0.9, ctx.currentTime);
 
           gainNode.connect(panner);
           panner.connect(ctx.destination);
 
           return playFn(ctx, gainNode, {
-            ...options,
-            pitch: offset.pitch ?? options.pitch ?? 1.0,
-            buffer: this.buffers.get(soundId) || null,
-            meta: this.metadata.get(soundId) || null
+            name,
+            buffer: this.buffers.get(name) || null,
+            meta: this.metadata.get(name) || null
           });
         };
       }
@@ -156,14 +135,7 @@ export class SpatialSoundWrapper {
         if (!parsed || typeof parsed !== 'object') {
           throw new Error('Preset JSON must be a valid object.');
         }
-        this.preset = {
-          ...this.getDefaultPreset(),
-          ...parsed,
-          soundOffsets: {
-            ...this.getDefaultPreset().soundOffsets,
-            ...(parsed.soundOffsets || {})
-          }
-        };
+        this.preset = { ...this.getDefaultPreset(), ...parsed };
         return this.preset;
       }
 
