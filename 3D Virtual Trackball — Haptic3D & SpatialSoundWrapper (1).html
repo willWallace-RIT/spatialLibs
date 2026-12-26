@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Virtual Trackball — Haptic3D &amp; SpatialSoundWrapper</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0b0e14;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    #arcballCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+      background-color: #0b0e14;
+    }
+    #arcballCanvas:active {
+      cursor: grabbing;
+    }
+    html.trackball-locked,
+    body.trackball-locked {
+      overflow: hidden !important;
+      touch-action: none !important;
+      overscroll-behavior: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+    #fullScreenCaptureOverlay {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(51, 65, 85, 0.75);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #22d3ee;
+      border: 2px solid #0b0e14;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #22d3ee;
+      border: 2px solid #0b0e14;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+      cursor: pointer;
+    }
+    pre::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    pre::-webkit-scrollbar-track {
+      background: #0b0e14;
+    }
+    pre::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0b0e14] text-slate-200 selection:bg-cyan-500/30">
+
+  <!-- Top Header -->
+  <header class="w-full border-b border-slate-800/80 bg-[#0b0e14]/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"></circle>
+            <ellipse cx="12" cy="12" rx="9" ry="3.5"></ellipse>
+            <path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">
+            Haptic3D <span class="text-slate-500">&amp;</span> SpatialSoundWrapper
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-400">
+            3D Virtual Trackball • Click-to-Hold Lock (<span class="mono text-slate-300">L</span>) • HRTF Audio (<span class="mono text-slate-300">F2</span>)
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="inputModeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-900 border border-slate-800 text-cyan-300">
+          <span id="inputModeDot" class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <span id="inputModeText">Detecting...</span>
+        </span>
+        <span id="gamepadBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-900 border border-slate-800 text-slate-400">
+          <span id="gamepadDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+          <span id="gamepadText">No Gamepad</span>
+        </span>
+        <button id="toggleHoldBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-200 border border-slate-700 hover:bg-slate-700/80 active:scale-95 transition cursor-pointer">
+          Hold / Lock (<span class="mono">L</span>)
+        </button>
+        <button id="openExportBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 active:scale-95 transition cursor-pointer">
+          &lt;/&gt; Export Libraries
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-4 sm:py-6 flex flex-col items-center gap-5">
+
+    <!-- Centered Arcball Canvas Stage -->
+    <section id="canvasStage" style="background-color:#0b0e14;" class="relative w-full max-w-3xl h-[380px] sm:h-[460px] rounded-2xl border border-slate-800/90 shadow-2xl overflow-hidden">
+      <!-- Top Overlay HUD -->
+      <div class="pointer-events-none absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <div id="statusPill" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/85 border border-slate-700/80 backdrop-blur-sm text-[11px] font-semibold tracking-wider uppercase text-slate-300">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="statusLabel">READY</span>
+          </div>
+          <div id="holdPill" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 backdrop-blur-sm text-[10px] font-semibold tracking-wider uppercase text-amber-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span id="holdPillLabel">TRACKBALL LOCK</span>
+          </div>
+        </div>
+
+        <div class="px-3 py-1 rounded-full bg-slate-900/85 border border-slate-700/80 backdrop-blur-sm text-[11px] mono text-amber-300">
+          Emitter: <span id="emitterReadout">(0.0, 0.0, 4.0)m</span>
+        </div>
+      </div>
+
+      <!-- Canvas -->
+      <canvas id="arcballCanvas"></canvas>
+
+      <!-- Bottom Overlay Telemetry -->
+      <div class="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] mono text-slate-400">
+        <div class="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80 backdrop-blur-sm">
+          q: (<span id="qX" class="text-cyan-400">0.00</span>, <span id="qY" class="text-emerald-400">0.00</span>, <span id="qZ" class="text-amber-400">0.00</span>, <span id="qW" class="text-slate-200">1.00</span>)
+        </div>
+        <div class="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80 backdrop-blur-sm">
+          n: (<span id="nX" class="text-cyan-300">0.00</span>, <span id="nY" class="text-cyan-300">0.00</span>, <span id="nZ" class="text-cyan-300">1.00</span>) • <span id="axisReadout" class="text-slate-200">+Z Front</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Control Deck -->
+    <section class="w-full max-w-3xl grid grid-cols-1 md:grid-cols-2 gap-4">
+
+      <!-- Left Card: SpatialSoundWrapper -->
+      <div class="p-4 rounded-2xl bg-[#111827]/85 border border-slate-800/90 backdrop-blur-sm flex flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-400">SpatialSoundWrapper</h2>
+          <span id="audioStateBadge" class="text-[10px] mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">Locked</span>
+        </div>
+
+        <button id="enableAudioBtn" class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 active:scale-[0.99] transition cursor-pointer">
+          Enable / Test 3D Audio (<span class="mono">F2</span>)
+        </button>
+
+        <!-- Sound Selector -->
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-medium text-slate-400">Preloaded &amp; Analyzed Sound</label>
+          <div class="grid grid-cols-3 gap-2" id="soundSelector">
+            <button data-sound="sonar" class="sound-btn py-2 px-2 rounded-lg text-[11px] font-medium border border-cyan-500/50 bg-cyan-500/15 text-cyan-200 cursor-pointer transition">
+              Sonar Ping
+            </button>
+            <button data-sound="click" class="sound-btn py-2 px-2 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-600 cursor-pointer transition">
+              Mech Click
+            </button>
+            <button data-sound="pulse" class="sound-btn py-2 px-2 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-600 cursor-pointer transition">
+              Low Pulse
+            </button>
+          </div>
+          <div id="analysisReadout" class="text-[10px] mono text-slate-400 bg-slate-950/60 border border-slate-800/70 rounded-lg px-2.5 py-1.5">
+            RMS: — | Peak: — | Centroid: — Hz | Dur: — s
+          </div>
+        </div>
+
+        <!-- Distance Slider -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <label for="distanceSlider" class="text-slate-400 font-medium">Emitter Distance</label>
+            <span id="distanceValue" class="mono text-amber-300">4.0 m</span>
+          </div>
+          <input id="distanceSlider" type="range" min="1" max="12" step="0.5" value="4" class="w-full" />
+        </div>
+
+        <!-- Preset JSON Import/Export -->
+        <div class="flex items-center gap-2 pt-1">
+          <label for="presetFileInput" class="flex-1 text-center py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-800/80 border border-slate-700 text-slate-300 hover:bg-slate-700/80 cursor-pointer transition">
+            Import Preset JSON
+          </label>
+          <input id="presetFileInput" type="file" accept=".json,application/json" class="hidden" />
+          <button id="exportPresetBtn" class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-800/80 border border-slate-700 text-slate-300 hover:bg-slate-700/80 cursor-pointer transition">
+            Export Preset JSON
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Card: Haptic3D Controls -->
+      <div class="p-4 rounded-2xl bg-[#111827]/85 border border-slate-800/90 backdrop-blur-sm flex flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-amber-400">Haptic3D Engine</h2>
+          <button id="resetQuatBtn" class="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer">
+            Reset Sphere
+          </button>
+        </div>
+
+        <!-- Explicit Separate Test Buttons -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="testMobileBtn" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35 hover:bg-amber-500/25 active:scale-[0.98] transition cursor-pointer">
+            Test pulseMobile()
+          </button>
+          <button id="testJoystickBtn" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 active:scale-[0.98] transition cursor-pointer">
+            Test pulseJoystick()
+          </button>
+        </div>
+
+        <!-- Enable Toggles -->
+        <div class="flex items-center justify-between gap-3 text-[11px] text-slate-300 bg-slate-950/50 border border-slate-800/80 rounded-lg px-3 py-2">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="toggleMobile" type="checkbox" checked class="accent-amber-400" />
+            <span>Mobile Vibrate</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="toggleJoystick" type="checkbox" checked class="accent-emerald-400" />
+            <span>Joystick Rumble</span>
+          </label>
+        </div>
+
+        <!-- Inertia / Damping Slider -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <label for="dampingSlider" class="text-slate-400 font-medium">Inertia Damping</label>
+            <span id="dampingValue" class="mono text-cyan-300">0.92</span>
+          </div>
+          <input id="dampingSlider" type="range" min="0.80" max="0.98" step="0.01" value="0.92" class="w-full" />
+        </div>
+
+        <!-- Rest Threshold Slider -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <label for="restSlider" class="text-slate-400 font-medium">Rest Threshold</label>
+            <span id="restValue" class="mono text-cyan-300">0.0020</span>
+          </div>
+          <input id="restSlider" type="range" min="0.0005" max="0.01" step="0.0005" value="0.002" class="w-full" />
+        </div>
+
+        <!-- Last Haptic Telemetry -->
+        <div id="hapticLog" class="text-[10px] mono text-slate-400 bg-slate-950/60 border border-slate-800/70 rounded-lg px-2.5 py-1.5 truncate">
+          Spin &amp; release to pulse at rest, or press L for trackball hold mode.
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Non-blocking Toast Banner -->
+    <div id="toastBanner" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 border border-cyan-500/40 text-cyan-200 text-xs font-medium shadow-xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+  </main>
+
+  <!-- Full-Screen Trackball Hold/Lock Capture Overlay -->
+  <div id="fullScreenCaptureOverlay" class="fixed inset-0 z-[70] hidden bg-amber-500/[0.03] backdrop-blur-[1px] cursor-grab active:cursor-grabbing">
+    <div class="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[75] px-3.5 py-1.5 rounded-full bg-slate-950/90 border border-amber-500/45 text-amber-200 text-[11px] font-medium shadow-xl whitespace-nowrap">
+      Full-Screen Trackball Lock — Scroll Disabled
+    </div>
+    <!-- Dedicated elevated Unlock button: ONLY interactive target while locked -->
+    <button id="unlockOverlayBtn" type="button" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] px-6 py-3.5 rounded-2xl text-sm font-semibold bg-amber-500 text-slate-950 border-2 border-amber-200 shadow-[0_0_28px_rgba(245,158,11,0.55)] hover:bg-amber-400 active:scale-95 transition cursor-pointer">
+      Unlock Trackball (<span class="mono">L</span>)
+    </button>
+  </div>
+
+  <!-- Export Libraries Modal -->
+  <div id="exportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-[#0f172a] border border-slate-700/80 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-tab="haptic" class="export-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer">
+            haptic3d.js
+          </button>
+          <button data-tab="sound" class="export-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 cursor-pointer">
+            spatial-sound-wrapper.js
+          </button>
+          <button data-tab="preset" class="export-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 cursor-pointer">
+            spatial-preset.json
+          </button>
+        </div>
+        <button id="closeExportBtn" class="text-slate-400 hover:text-slate-100 p-1 rounded-lg cursor-pointer" aria-label="Close modal">
+          ✕
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-auto p-4 bg-[#0b0e14]">
+        <pre id="exportCodePreview" class="mono text-[11px] leading-relaxed text-slate-300 whitespace-pre"></pre>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate-800 bg-[#0f172a]">
+        <button id="copyCodeBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 cursor-pointer">
+          Copy Code
+        </button>
+        <button id="downloadCodeBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/30 cursor-pointer">
+          Download File
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+     * 1. Haptic3D — Zero-dependency 3D Vibration & Quaternion Library
+     * ========================================================================= */
+    class Haptic3D {
+      constructor(options = {}) {
+        this.enableMobile = options.enableMobile !== undefined ? options.enableMobile : true;
+        this.enableJoystick = options.enableJoystick !== undefined ? options.enableJoystick : true;
+        this.lastReport = 'Ready';
+      }
+
+      static normalizeVec(v) {
+        const len = Math.hypot(v.x, v.y, v.z) || 1;
+        return { x: v.x / len, y: v.y / len, z: v.z / len };
+      }
+
+      static toNormal(q) {
+        const x = 2 * (q.x * q.z + q.w * q.y);
+        const y = 2 * (q.y * q.z - q.w * q.x);
+        const z = 1 - 2 * (q.x * q.x + q.y * q.y);
+        return Haptic3D.normalizeVec({ x, y, z });
+      }
+
+      static qIdentity() {
+        return { w: 1, x: 0, y: 0, z: 0 };
+      }
+
+      static qNormalize(q) {
+        const len = Math.hypot(q.w, q.x, q.y, q.z) || 1;
+        return { w: q.w / len, x: q.x / len, y: q.y / len, z: q.z / len };
+      }
+
+      static qMultiply(a, b) {
+        return {
+          w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+          x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+          y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+          z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+        };
+      }
+
+      static qFromAxisAngle(axis, angle) {
+        const half = angle * 0.5;
+        const s = Math.sin(half);
+        const n = Haptic3D.normalizeVec(axis);
+        return { w: Math.cos(half), x: n.x * s, y: n.y * s, z: n.z * s };
+      }
+
+      static rotateVecByQuat(v, q) {
+        const qv = { w: 0, x: v.x, y: v.y, z: v.z };
+        const qConj = { w: q.w, x: -q.x, y: -q.y, z: -q.z };
+        const res = Haptic3D.qMultiply(Haptic3D.qMultiply(q, qv), qConj);
+        return { x: res.x, y: res.y, z: res.z };
+      }
+
+      /** Mobile vibration via navigator.vibrate(pattern). */
+      pulseMobile(direction, options = {}) {
+        const n = Haptic3D.normalizeVec(direction);
+        const intensity = options.intensity !== undefined ? options.intensity : 1.0;
+        const durationMs = options.durationMs !== undefined ? options.durationMs : 130;
+        const base = Math.max(20, Math.round(durationMs * Math.max(0.1, Math.min(1, intensity))));
+        const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+
+        let pattern;
+        if (ax >= ay && ax >= az) {
+          const gap = n.x >= 0 ? 35 : 70;
+          pattern = [Math.round(base * 0.45), gap, Math.round(base * 0.65)];
+        } else if (ay >= ax && ay >= az) {
+          pattern = n.y >= 0
+            ? [Math.round(base * 0.3), 30, Math.round(base * 0.8)]
+            : [Math.round(base * 0.8), 30, Math.round(base * 0.3)];
+        } else {
+          pattern = n.z >= 0
+            ? [base]
+            : [Math.round(base * 0.3), 30, Math.round(base * 0.3), 30, Math.round(base * 0.3)];
+        }
+
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try {
+            navigator.vibrate(pattern);
+            this.lastReport = `Mobile vibrate [${pattern.join(',')}]ms`;
+            return { ok: true, api: 'navigator.vibrate', pattern };
+          } catch (err) {
+            this.lastReport = `Mobile vibrate error: ${err.message}`;
+            return { ok: false, api: 'navigator.vibrate', pattern };
+          }
+        }
+        this.lastReport = `Mobile vibrate simulated [${pattern.join(',')}]ms`;
+        return { ok: false, api: 'unsupported', pattern };
+      }
+
+      /** Gamepad/Joystick dual-rumble vibration via vibrationActuator.playEffect(). */
+      pulseJoystick(direction, options = {}) {
+        const n = Haptic3D.normalizeVec(direction);
+        const amp = Math.max(0.05, Math.min(1, options.intensity !== undefined ? options.intensity : 1.0));
+        const durationMs = options.durationMs !== undefined ? options.durationMs : 180;
+        const gamepadIndex = options.gamepadIndex !== undefined ? options.gamepadIndex : null;
+
+        const strongMagnitude = Math.max(0, Math.min(1, amp * (0.5 + 0.5 * (-n.x * 0.6 - n.z * 0.4 + 0.25))));
+        const weakMagnitude = Math.max(0, Math.min(1, amp * (0.5 + 0.5 * (n.x * 0.6 + n.y * 0.4 + 0.25))));
+
+        const pads = (typeof navigator !== 'undefined' && navigator.getGamepads) ? navigator.getGamepads() : [];
+        const pad = gamepadIndex !== null
+          ? pads[gamepadIndex]
+          : Array.from(pads).find(p => p && p.connected && p.vibrationActuator);
+
+        if (pad && pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') {
+          try {
+            pad.vibrationActuator.playEffect('dual-rumble', {
+              startDelay: 0,
+              duration: Math.round(durationMs),
+              strongMagnitude,
+              weakMagnitude
+            });
+            this.lastReport = `Joystick rumble strong:${strongMagnitude.toFixed(2)} weak:${weakMagnitude.toFixed(2)}`;
+            return { ok: true, api: 'dual-rumble', strongMagnitude, weakMagnitude, id: pad.id };
+          } catch (err) {
+            this.lastReport = `Joystick rumble error: ${err.message}`;
+            return { ok: false, api: 'dual-rumble', error: err.message };
+          }
+        }
+        this.lastReport = `No rumble gamepad (strong:${strongMagnitude.toFixed(2)} weak:${weakMagnitude.toFixed(2)})`;
+        return { ok: false, api: 'no-gamepad', strongMagnitude, weakMagnitude };
+      }
+
+      /** Unified entry point dispatching to enabled outputs. */
+      pulse(direction, options = {}) {
+        const results = {};
+        if (this.enableMobile) results.mobile = this.pulseMobile(direction, options);
+        if (this.enableJoystick) results.joystick = this.pulseJoystick(direction, options);
+        return results;
+      }
+    }
+
+    /* =========================================================================
+     * 2. SpatialSoundWrapper — Preload, Analyze, Wrap & JSON Preset Library
+     * ========================================================================= */
+    class SpatialSoundWrapper {
+      constructor(preset = null) {
+        this.ctx = null;
+        this.buffers = new Map();
+        this.metadata = new Map();
+        this.currentNormal = { x: 0, y: 0, z: 1 };
+        this.preset = preset || this.getDefaultPreset();
+      }
+
+      getDefaultPreset() {
+        return {
+          version: 1,
+          distance: 4.0,
+          panningModel: 'HRTF',
+          distanceModel: 'inverse',
+          refDistance: 1.0,
+          maxDistance: 50.0,
+          rolloffFactor: 1.2,
+          directionMode: 'normal',
+          hapticScale: 1.0
+        };
+      }
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) throw new Error('Web Audio API not supported in this browser.');
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      async preloadAndAnalyze(name, sourceOrSynthFn) {
+        const ctx = this.ensureContext();
+        let buffer;
+
+        if (typeof sourceOrSynthFn === 'string') {
+          const resp = await fetch(sourceOrSynthFn);
+          const arr = await resp.arrayBuffer();
+          buffer = await ctx.decodeAudioData(arr);
+        } else if (typeof sourceOrSynthFn === 'function') {
+          buffer = await sourceOrSynthFn(ctx);
+        } else if (sourceOrSynthFn instanceof AudioBuffer) {
+          buffer = sourceOrSynthFn;
+        } else {
+          throw new Error('Invalid audio source passed to preloadAndAnalyze');
+        }
+
+        const data = buffer.getChannelData(0);
+        let sumSq = 0;
+        let peak = 0;
+        let zeroCrossings = 0;
+        for (let i = 0; i < data.length; i++) {
+          const s = data[i];
+          sumSq += s * s;
+          if (Math.abs(s) > peak) peak = Math.abs(s);
+          if (i > 0 && ((data[i - 1] >= 0 && s < 0) || (data[i - 1] < 0 && s >= 0))) {
+            zeroCrossings++;
+          }
+        }
+        const rms = Math.sqrt(sumSq / Math.max(1, data.length));
+        const duration = buffer.duration;
+        const centroidHz = Math.round((zeroCrossings / Math.max(0.001, duration)) * 0.5);
+
+        const meta = {
+          name,
+          duration: Number(duration.toFixed(3)),
+          sampleRate: buffer.sampleRate,
+          rms: Number(rms.toFixed(4)),
+          peak: Number(peak.toFixed(4)),
+          centroidHz
+        };
+
+        this.buffers.set(name, buffer);
+        this.metadata.set(name, meta);
+        return meta;
+      }
+
+      setNormal(normalVec, distanceOverride = null) {
+        this.currentNormal = Haptic3D.normalizeVec(normalVec);
+        if (distanceOverride !== null) {
+          this.preset.distance = Number(distanceOverride);
+        }
+      }
+
+      createPanner() {
+        const ctx = this.ensureContext();
+        const panner = ctx.createPanner();
+        panner.panningModel = this.preset.panningModel || 'HRTF';
+        panner.distanceModel = this.preset.distanceModel || 'inverse';
+        panner.refDistance = this.preset.refDistance ?? 1.0;
+        panner.maxDistance = this.preset.maxDistance ?? 50.0;
+        panner.rolloffFactor = this.preset.rolloffFactor ?? 1.2;
+
+        const d = this.preset.distance || 4.0;
+        const x = this.currentNormal.x * d;
+        const y = this.currentNormal.y * d;
+        const z = this.currentNormal.z * d;
+
+        if (panner.positionX) {
+          panner.positionX.setValueAtTime(x, ctx.currentTime);
+          panner.positionY.setValueAtTime(y, ctx.currentTime);
+          panner.positionZ.setValueAtTime(z, ctx.currentTime);
+        } else if (typeof panner.setPosition === 'function') {
+          panner.setPosition(x, y, z);
+        }
+        return panner;
+      }
+
+      wrap(name, playFn) {
+        return (overrideNormal = null, overrideDistance = null) => {
+          const ctx = this.ensureContext();
+          if (overrideNormal) this.setNormal(overrideNormal, overrideDistance);
+          const panner = this.createPanner();
+          const gainNode = ctx.createGain();
+          gainNode.gain.setValueAtTime(0.9, ctx.currentTime);
+
+          gainNode.connect(panner);
+          panner.connect(ctx.destination);
+
+          return playFn(ctx, gainNode, {
+            name,
+            buffer: this.buffers.get(name) || null,
+            meta: this.metadata.get(name) || null
+          });
+        };
+      }
+
+      loadPresetJSON(jsonOrObj) {
+        const parsed = typeof jsonOrObj === 'string' ? JSON.parse(jsonOrObj) : jsonOrObj;
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Preset JSON must be a valid object.');
+        }
+        this.preset = { ...this.getDefaultPreset(), ...parsed };
+        return this.preset;
+      }
+
+      exportPresetJSON() {
+        return JSON.stringify(this.preset, null, 2);
+      }
+    }
+
+    /* =========================================================================
+     * 3. App State & DOM Wiring
+     * ========================================================================= */
+    const haptic = new Haptic3D({ enableMobile: true, enableJoystick: true });
+    const spatial = new SpatialSoundWrapper();
+
+    const canvasStage = document.getElementById('canvasStage');
+    const canvas = document.getElementById('arcballCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const statusLabel = document.getElementById('statusLabel');
+    const statusDot = document.getElementById('statusDot');
+    const holdPill = document.getElementById('holdPill');
+    const toggleHoldBtn = document.getElementById('toggleHoldBtn');
+    const fullScreenCaptureOverlay = document.getElementById('fullScreenCaptureOverlay');
+    const unlockOverlayBtn = document.getElementById('unlockOverlayBtn');
+    const inputModeBadge = document.getElementById('inputModeBadge');
+    const inputModeDot = document.getElementById('inputModeDot');
+    const inputModeText = document.getElementById('inputModeText');
+    const emitterReadout = document.getElementById('emitterReadout');
+    const qX = document.getElementById('qX');
+    const qY = document.getElementById('qY');
+    const qZ = document.getElementById('qZ');
+    const qW = document.getElementById('qW');
+    const nX = document.getElementById('nX');
+    const nY = document.getElementById('nY');
+    const nZ = document.getElementById('nZ');
+    const axisReadout = document.getElementById('axisReadout');
+    const gamepadBadge = document.getElementById('gamepadBadge');
+    const gamepadDot = document.getElementById('gamepadDot');
+    const gamepadText = document.getElementById('gamepadText');
+    const audioStateBadge = document.getElementById('audioStateBadge');
+    const enableAudioBtn = document.getElementById('enableAudioBtn');
+    const analysisReadout = document.getElementById('analysisReadout');
+    const hapticLog = document.getElementById('hapticLog');
+    const distanceSlider = document.getElementById('distanceSlider');
+    const distanceValue = document.getElementById('distanceValue');
+    const dampingSlider = document.getElementById('dampingSlider');
+    const dampingValue = document.getElementById('dampingValue');
+    const restSlider = document.getElementById('restSlider');
+    const restValue = document.getElementById('restValue');
+    const toggleMobile = document.getElementById('toggleMobile');
+    const toggleJoystick = document.getElementById('toggleJoystick');
+    const toastBanner = document.getElementById('toastBanner');
+
+    let orientation = Haptic3D.qIdentity();
+    let isDragging = false;
+    let isHoldLocked = false;
+    let audioEnabled = false;
+    let activeInputMode = 'mouse';
+    const seenPointerTypes = new Set();
+    let lastArcVec = { x: 0, y: 0, z: 1 };
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let angularAxis = { x: 0, y: 1, z: 0 };
+    let angularVelocity = 0;
+    let damping = 0.92;
+    let restThreshold = 0.002;
+    let soundDistance = 4.0;
+    let pulsePending = false;
+    let activeSoundId = 'sonar';
+    let wrappedPlayers = {};
+    let pulseRings = [];
+    let cx = 0, cy = 0, radius = 120;
+    let statusFlashTimer = null;
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastBanner.textContent = msg;
+      toastBanner.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastBanner.classList.add('opacity-0'), 2200);
+    }
+
+    function setStatus(label, colorClass) {
+      statusLabel.textContent = label;
+      statusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+
+    /* Adaptive Input Device Detection (mouse / touch / pen / hybrid) */
+    function updateInputModeUI(mode) {
+      activeInputMode = mode;
+      const labels = {
+        mouse: 'Mouse / Trackpad',
+        touch: 'Touchscreen',
+        pen: 'Stylus / Pen',
+        hybrid: 'Hybrid (Touch + Mouse)'
+      };
+      const dotColors = {
+        mouse: 'bg-cyan-400',
+        touch: 'bg-emerald-400',
+        pen: 'bg-violet-400',
+        hybrid: 'bg-amber-400'
+      };
+      inputModeText.textContent = labels[mode] || 'Adaptive Input';
+      inputModeDot.className = `w-2 h-2 rounded-full ${dotColors[mode] || 'bg-cyan-400'}`;
+    }
+
+    function registerPointerType(pointerType) {
+      if (!pointerType) return;
+      seenPointerTypes.add(pointerType);
+      if (seenPointerTypes.has('touch') && (seenPointerTypes.has('mouse') || seenPointerTypes.has('pen'))) {
+        updateInputModeUI('hybrid');
+      } else if (seenPointerTypes.has('touch')) {
+        updateInputModeUI('touch');
+      } else if (seenPointerTypes.has('pen')) {
+        updateInputModeUI('pen');
+      } else {
+        updateInputModeUI('mouse');
+      }
+    }
+
+    // Initial media-query detection before first pointer interaction
+    try {
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const anyFine = window.matchMedia('(any-pointer: fine)').matches;
+      if (coarse && anyFine) updateInputModeUI('hybrid');
+      else if (coarse) updateInputModeUI('touch');
+      else updateInputModeUI('mouse');
+    } catch (_) {
+      updateInputModeUI('mouse');
+    }
+
+    function updateHoldUI() {
+      if (isHoldLocked) {
+        document.documentElement.classList.add('trackball-locked');
+        document.body.classList.add('trackball-locked');
+        fullScreenCaptureOverlay.classList.remove('hidden');
+        holdPill.classList.remove('hidden');
+        toggleHoldBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 text-amber-200 border border-amber-500/60 cursor-pointer transition';
+        toggleHoldBtn.innerHTML = 'Unlock Ball (<span class="mono">L</span>)';
+      } else {
+        document.documentElement.classList.remove('trackball-locked');
+        document.body.classList.remove('trackball-locked');
+        fullScreenCaptureOverlay.classList.add('hidden');
+        holdPill.classList.add('hidden');
+        toggleHoldBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-200 border border-slate-700 hover:bg-slate-700/80 active:scale-95 transition cursor-pointer';
+        toggleHoldBtn.innerHTML = 'Hold / Lock (<span class="mono">L</span>)';
+      }
+    }
+
+    function toggleHoldLock(forceState = null) {
+      const next = forceState !== null ? forceState : !isHoldLocked;
+      isHoldLocked = next;
+      updateHoldUI();
+
+      if (isHoldLocked) {
+        // Only attempt Pointer Lock for non-touch mouse/trackpad environments
+        if (activeInputMode !== 'touch') {
+          try {
+            if (typeof canvas.requestPointerLock === 'function') {
+              canvas.requestPointerLock();
+            }
+          } catch (_) {
+            // Seamless relative delta fallback on touchpads and WebViews
+          }
+        }
+        showToast('Full-screen Trackball Lock ON — tap Unlock or press L');
+      } else {
+        isDragging = false;
+        try {
+          if (document.pointerLockElement === canvas && typeof document.exitPointerLock === 'function') {
+            document.exitPointerLock();
+          }
+        } catch (_) {}
+        showToast('Trackball Hold/Lock OFF');
+      }
+    }
+
+    // Prevent scrolling/zooming everywhere while locked (except on the Unlock button)
+    window.addEventListener('touchmove', (e) => {
+      if (isHoldLocked && !unlockOverlayBtn.contains(e.target)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    window.addEventListener('wheel', (e) => {
+      if (isHoldLocked && !unlockOverlayBtn.contains(e.target)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== canvas && isHoldLocked) {
+        // Stay in seamless relative full-screen capture mode so touchpads never freeze
+      }
+    });
+
+    /* Sample Synthesized AudioBuffers */
+    function makeSonarBuffer(audioCtx) {
+      const sr = audioCtx.sampleRate;
+      const dur = 0.65;
+      const buf = audioCtx.createBuffer(1, Math.floor(sr * dur), sr);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) {
+        const t = i / sr;
+        const env = Math.exp(-t * 6.5) * Math.min(1, t * 80);
+        ch[i] = env * (0.7 * Math.sin(2 * Math.PI * 880 * t) + 0.3 * Math.sin(2 * Math.PI * 1760 * t));
+      }
+      return buf;
+    }
+
+    function makeClickBuffer(audioCtx) {
+      const sr = audioCtx.sampleRate;
+      const dur = 0.14;
+      const buf = audioCtx.createBuffer(1, Math.floor(sr * dur), sr);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) {
+        const t = i / sr;
+        const env = Math.exp(-t * 55);
+        const noise = (Math.random() * 2 - 1) * 0.45;
+        ch[i] = env * (noise + 0.6 * Math.sin(2 * Math.PI * 1450 * t * Math.exp(-t * 18)));
+      }
+      return buf;
+    }
+
+    function makeLowPulseBuffer(audioCtx) {
+      const sr = audioCtx.sampleRate;
+      const dur = 0.55;
+      const buf = audioCtx.createBuffer(1, Math.floor(sr * dur), sr);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) {
+        const t = i / sr;
+        const env = Math.exp(-t * 4.5) * Math.min(1, t * 40);
+        const freq = 110 + 70 * Math.exp(-t * 10);
+        ch[i] = env * Math.sin(2 * Math.PI * freq * t);
+      }
+      return buf;
+    }
+
+    function updateAnalysisUI(id) {
+      const meta = spatial.metadata.get(id);
+      if (!meta) {
+        analysisReadout.textContent = 'Press F2 or tap "Enable / Test 3D Audio" to preload.';
+        return;
+      }
+      analysisReadout.textContent = `RMS: ${meta.rms.toFixed(3)} | Peak: ${meta.peak.toFixed(2)} | Centroid: ${meta.centroidHz} Hz | Dur: ${meta.duration}s`;
+    }
+
+    async function toggleOrEnableAudio(fireTest = false) {
+      if (audioEnabled && !fireTest) {
+        audioEnabled = false;
+        audioStateBadge.textContent = 'Muted';
+        audioStateBadge.className = 'text-[10px] mono px-2 py-0.5 rounded bg-slate-800 text-slate-400';
+        enableAudioBtn.innerHTML = 'Enable / Test 3D Audio (<span class="mono">F2</span>)';
+        showToast('3D Spatial Audio muted (F2 to enable)');
+        return;
+      }
+
+      spatial.ensureContext();
+      audioEnabled = true;
+      audioStateBadge.textContent = 'Active (HRTF)';
+      audioStateBadge.className = 'text-[10px] mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      enableAudioBtn.innerHTML = '3D Audio ON — Mute (<span class="mono">F2</span>)';
+
+      if (spatial.buffers.size === 0) {
+        await spatial.preloadAndAnalyze('sonar', makeSonarBuffer);
+        await spatial.preloadAndAnalyze('click', makeClickBuffer);
+        await spatial.preloadAndAnalyze('pulse', makeLowPulseBuffer);
+
+        const playBufferFn = (audioCtx, destination, opts) => {
+          if (!opts.buffer) return;
+          const src = audioCtx.createBufferSource();
+          src.buffer = opts.buffer;
+          src.connect(destination);
+          src.start();
+        };
+
+        wrappedPlayers = {
+          sonar: spatial.wrap('sonar', playBufferFn),
+          click: spatial.wrap('click', playBufferFn),
+          pulse: spatial.wrap('pulse', playBufferFn)
+        };
+      }
+      updateAnalysisUI(activeSoundId);
+      if (fireTest) {
+        firePulse();
+        showToast('3D Audio enabled & test pulse fired');
+      } else {
+        showToast('3D Spatial Audio enabled (F2)');
+      }
+    }
+
+    function firePulse() {
+      const normal = Haptic3D.toNormal(orientation);
+      spatial.setNormal(normal, soundDistance);
+
+      pulseRings.push({ normal: { ...normal }, progress: 0, alpha: 1 });
+
+      haptic.enableMobile = toggleMobile.checked;
+      haptic.enableJoystick = toggleJoystick.checked;
+      haptic.pulse(normal, { intensity: spatial.preset.hapticScale || 1.0, durationMs: 140 });
+      hapticLog.textContent = haptic.lastReport;
+
+      if (audioEnabled && wrappedPlayers[activeSoundId]) {
+        wrappedPlayers[activeSoundId](normal, soundDistance);
+      }
+
+      setStatus('PULSE FIRED!', 'bg-amber-400 animate-ping');
+      clearTimeout(statusFlashTimer);
+      statusFlashTimer = setTimeout(() => setStatus('AT REST', 'bg-emerald-400'), 750);
+    }
+
+    /* Sphere Wireframe Geometry */
+    function buildSphereGeometry() {
+      const latRings = [];
+      const lonRings = [];
+      [-60, -30, 0, 30, 60].forEach(deg => {
+        const phi = (deg * Math.PI) / 180;
+        const pts = [];
+        for (let a = 0; a <= 360; a += 10) {
+          const theta = (a * Math.PI) / 180;
+          pts.push({ x: Math.cos(phi) * Math.cos(theta), y: Math.sin(phi), z: Math.cos(phi) * Math.sin(theta) });
+        }
+        latRings.push({ pts, isEq: deg === 0 });
+      });
+
+      [0, 30, 60, 90, 120, 150].forEach(deg => {
+        const theta = (deg * Math.PI) / 180;
+        const pts = [];
+        for (let a = 0; a <= 360; a += 10) {
+          const phi = (a * Math.PI) / 180;
+          pts.push({ x: Math.cos(phi) * Math.cos(theta), y: Math.sin(phi), z: Math.cos(phi) * Math.sin(theta) });
+        }
+        lonRings.push({ pts, isPr: deg === 0 || deg === 90 });
+      });
+
+      return { latRings, lonRings };
+    }
+
+    const { latRings, lonRings } = buildSphereGeometry();
+
+    function project(vec3) {
+      const r = Haptic3D.rotateVecByQuat(vec3, orientation);
+      const fov = 3.2;
+      const scale = fov / (fov - r.z * 0.6);
+      return {
+        x: cx + r.x * radius * scale,
+        y: cy - r.y * radius * scale,
+        z: r.z
+      };
+    }
+
+    function drawRing(pts, frontColor, backColor, width) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = project(pts[i]);
+        const p2 = project(pts[i + 1]);
+        const avgZ = (p1.z + p2.z) * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.strokeStyle = avgZ >= 0 ? frontColor : backColor;
+        ctx.lineWidth = avgZ >= 0 ? width : Math.max(0.7, width * 0.65);
+        ctx.stroke();
+      }
+    }
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvasStage.clientWidth || 600;
+      const h = canvasStage.clientHeight || 420;
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx = w * 0.5;
+      cy = h * 0.5;
+      radius = Math.max(60, Math.min(w, h) * 0.34);
+    }
+
+    function mapToArcball(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (clientX - rect.left - cx) / radius;
+      const y = -(clientY - rect.top - cy) / radius;
+      const d2 = x * x + y * y;
+      if (d2 <= 1) return { x, y, z: Math.sqrt(1 - d2) };
+      const len = Math.sqrt(d2);
+      return { x: x / len, y: y / len, z: 0 };
+    }
+
+    function applyRelativeDelta(dx, dy) {
+      const mag = Math.hypot(dx, dy);
+      if (mag < 0.01) return;
+      const axis = Haptic3D.normalizeVec({ x: dy, y: dx, z: 0 });
+      const angle = Math.min(0.28, mag * 0.0085);
+      const dq = Haptic3D.qFromAxisAngle(axis, angle);
+      orientation = Haptic3D.qNormalize(Haptic3D.qMultiply(dq, orientation));
+      angularAxis = axis;
+      angularVelocity = Math.min(0.22, angle * 0.9);
+      pulsePending = true;
+      setStatus('SPINNING', 'bg-cyan-400');
+    }
+
+    /* Pointer Events (Mouse + Touch + Relative Trackball Delta) */
+    function handleTrackballDown(e) {
+      registerPointerType(e.pointerType);
+      if (unlockOverlayBtn.contains(e.target)) return;
+      e.preventDefault();
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+      isDragging = true;
+      pulsePending = true;
+      angularVelocity = 0;
+      lastArcVec = mapToArcball(e.clientX, e.clientY);
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      setStatus('SPINNING', 'bg-cyan-400');
+    }
+
+    function handleTrackballMove(e) {
+      registerPointerType(e.pointerType);
+      if (isHoldLocked || document.pointerLockElement === canvas) {
+        // For touch in locked mode, always compute relative delta from last finger position
+        const useMovement = (e.pointerType === 'mouse' || e.pointerType === 'pen') &&
+                            document.pointerLockElement === canvas &&
+                            typeof e.movementX === 'number';
+        const dx = useMovement ? e.movementX : (e.clientX - lastClientX);
+        const dy = useMovement ? e.movementY : (e.clientY - lastClientY);
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        if (isDragging || document.pointerLockElement === canvas || e.pointerType === 'mouse') {
+          applyRelativeDelta(dx, dy);
+        }
+        return;
+      }
+
+      if (!isDragging) return;
+      const cur = mapToArcball(e.clientX, e.clientY);
+      const axis = {
+        x: lastArcVec.y * cur.z - lastArcVec.z * cur.y,
+        y: lastArcVec.z * cur.x - lastArcVec.x * cur.z,
+        z: lastArcVec.x * cur.y - lastArcVec.y * cur.x
+      };
+      const dot = Math.max(-1, Math.min(1, lastArcVec.x * cur.x + lastArcVec.y * cur.y + lastArcVec.z * cur.z));
+      const angle = Math.acos(dot);
+      if (angle > 0.0001 && Math.hypot(axis.x, axis.y, axis.z) > 0.0001) {
+        const dq = Haptic3D.qFromAxisAngle(axis, angle * 1.45);
+        orientation = Haptic3D.qNormalize(Haptic3D.qMultiply(dq, orientation));
+        angularAxis = Haptic3D.normalizeVec(axis);
+        angularVelocity = Math.min(0.22, angle * 1.35);
+      }
+      lastArcVec = cur;
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+    }
+
+    function endDrag(e) {
+      if (!isDragging) return;
+      isDragging = false;
+      try {
+        if (e.currentTarget && typeof e.currentTarget.releasePointerCapture === 'function') {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+      if (angularVelocity <= restThreshold && pulsePending) {
+        pulsePending = false;
+        firePulse();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', handleTrackballDown);
+    canvas.addEventListener('pointermove', handleTrackballMove);
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // Full-screen overlay captures touch, mouse, and pen everywhere except the Unlock button
+    fullScreenCaptureOverlay.addEventListener('pointerdown', handleTrackballDown);
+    fullScreenCaptureOverlay.addEventListener('pointermove', handleTrackballMove);
+    fullScreenCaptureOverlay.addEventListener('pointerup', endDrag);
+    fullScreenCaptureOverlay.addEventListener('pointercancel', endDrag);
+
+    unlockOverlayBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleHoldLock(false);
+    });
+    unlockOverlayBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (isHoldLocked || document.pointerLockElement === canvas) {
+        const dx = e.movementX !== undefined ? e.movementX : (e.clientX - lastClientX);
+        const dy = e.movementY !== undefined ? e.movementY : (e.clientY - lastClientY);
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        applyRelativeDelta(dx, dy);
+        return;
+      }
+
+      if (!isDragging) return;
+      const cur = mapToArcball(e.clientX, e.clientY);
+      const axis = {
+        x: lastArcVec.y * cur.z - lastArcVec.z * cur.y,
+        y: lastArcVec.z * cur.x - lastArcVec.x * cur.z,
+        z: lastArcVec.x * cur.y - lastArcVec.y * cur.x
+      };
+      const dot = Math.max(-1, Math.min(1, lastArcVec.x * cur.x + lastArcVec.y * cur.y + lastArcVec.z * cur.z));
+      const angle = Math.acos(dot);
+      if (angle > 0.0001 && Math.hypot(axis.x, axis.y, axis.z) > 0.0001) {
+        const dq = Haptic3D.qFromAxisAngle(axis, angle * 1.45);
+        orientation = Haptic3D.qNormalize(Haptic3D.qMultiply(dq, orientation));
+        angularAxis = Haptic3D.normalizeVec(axis);
+        angularVelocity = Math.min(0.22, angle * 1.35);
+      }
+      lastArcVec = cur;
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+    });
+
+    function endDrag(e) {
+      if (!isDragging) return;
+      isDragging = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (angularVelocity <= restThreshold && pulsePending) {
+        pulsePending = false;
+        firePulse();
+      }
+    }
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    /* Keyboard Shortcuts: F2 for Spatial Audio, L for Hold/Lock */
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        toggleOrEnableAudio(false).catch(err => showToast('Audio error: ' + err.message));
+      } else if (e.key === 'l' || e.key === 'L') {
+        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+        toggleHoldLock();
+      }
+    });
+
+    /* Gamepad Polling */
+    function pollGamepad() {
+      if (!navigator.getGamepads) return;
+      const pads = navigator.getGamepads();
+      const pad = Array.from(pads).find(p => p && p.connected);
+      if (pad) {
+        gamepadDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        gamepadText.textContent = pad.id.slice(0, 18);
+        gamepadBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
+        const rx = Math.abs(pad.axes[0] || 0) > 0.12 ? pad.axes[0] : 0;
+        const ry = Math.abs(pad.axes[1] || 0) > 0.12 ? pad.axes[1] : 0;
+        if (rx !== 0 || ry !== 0) {
+          angularAxis = Haptic3D.normalizeVec({ x: ry, y: rx, z: 0 });
+          angularVelocity = Math.min(0.14, Math.hypot(rx, ry) * 0.08);
+          const dq = Haptic3D.qFromAxisAngle(angularAxis, angularVelocity);
+          orientation = Haptic3D.qNormalize(Haptic3D.qMultiply(dq, orientation));
+          pulsePending = true;
+          setStatus('SPINNING', 'bg-cyan-400');
+        }
+      } else {
+        gamepadDot.className = 'w-2 h-2 rounded-full bg-slate-600';
+        gamepadText.textContent = 'No Gamepad';
+        gamepadBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-900 border border-slate-800 text-slate-400';
+      }
+    }
+
+    /* Main Render Loop */
+    function animate() {
+      try {
+        pollGamepad();
+
+        if (!isDragging && angularVelocity > 0) {
+          const dq = Haptic3D.qFromAxisAngle(angularAxis, angularVelocity);
+          orientation = Haptic3D.qNormalize(Haptic3D.qMultiply(dq, orientation));
+          angularVelocity *= damping;
+          if (angularVelocity <= restThreshold) {
+            angularVelocity = 0;
+            if (pulsePending) {
+              pulsePending = false;
+              firePulse();
+            }
+          }
+        }
+
+        const w = canvasStage.clientWidth;
+        const h = canvasStage.clientHeight;
+        if (w > 0 && h > 0) {
+          ctx.clearRect(0, 0, w, h);
+
+          // Recessed physical trackball socket hole visual when Hold/Lock mode is active
+          if (isHoldLocked) {
+            ctx.save();
+            const socketOuter = radius * 1.18;
+            const socketGrad = ctx.createRadialGradient(cx, cy, radius * 0.92, cx, cy, socketOuter);
+            socketGrad.addColorStop(0, 'rgba(2, 6, 23, 0.95)');
+            socketGrad.addColorStop(0.65, 'rgba(15, 23, 42, 0.75)');
+            socketGrad.addColorStop(1, 'rgba(245, 158, 11, 0.22)');
+            ctx.beginPath();
+            ctx.arc(cx, cy, socketOuter, 0, Math.PI * 2);
+            ctx.fillStyle = socketGrad;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Ambient radial glow behind sphere
+          const glow = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius * 1.45);
+          glow.addColorStop(0, isHoldLocked ? 'rgba(245, 158, 11, 0.12)' : 'rgba(34, 211, 238, 0.14)');
+          glow.addColorStop(1, 'rgba(11, 14, 20, 0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, w, h);
+
+          // Translucent dark sphere body
+          const body = ctx.createRadialGradient(cx - radius * 0.28, cy - radius * 0.28, radius * 0.1, cx, cy, radius);
+          body.addColorStop(0, 'rgba(51, 65, 85, 0.34)');
+          body.addColorStop(0.75, 'rgba(15, 23, 42, 0.68)');
+          body.addColorStop(1, 'rgba(2, 6, 23, 0.94)');
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.fillStyle = body;
+          ctx.fill();
+          ctx.strokeStyle = isHoldLocked ? 'rgba(245, 158, 11, 0.55)' : 'rgba(71, 85, 105, 0.5)';
+          ctx.lineWidth = isHoldLocked ? 1.8 : 1.4;
+          ctx.stroke();
+
+          // Latitude & Longitude wireframe rings
+          latRings.forEach(r => drawRing(
+            r.pts,
+            r.isEq ? 'rgba(34,211,238,0.52)' : 'rgba(148,163,184,0.2)',
+            r.isEq ? 'rgba(34,211,238,0.12)' : 'rgba(71,85,105,0.08)',
+            r.isEq ? 1.5 : 1
+          ));
+          lonRings.forEach(r => drawRing(
+            r.pts,
+            r.isPr ? 'rgba(245,158,11,0.45)' : 'rgba(148,163,184,0.2)',
+            r.isPr ? 'rgba(245,158,11,0.1)' : 'rgba(71,85,105,0.08)',
+            r.isPr ? 1.5 : 1
+          ));
+
+          // Update telemetry
+          const normal = Haptic3D.toNormal(orientation);
+          spatial.setNormal(normal, soundDistance);
+
+          qX.textContent = orientation.x.toFixed(2);
+          qY.textContent = orientation.y.toFixed(2);
+          qZ.textContent = orientation.z.toFixed(2);
+          qW.textContent = orientation.w.toFixed(2);
+          nX.textContent = normal.x.toFixed(2);
+          nY.textContent = normal.y.toFixed(2);
+          nZ.textContent = normal.z.toFixed(2);
+          emitterReadout.textContent = `(${(normal.x * soundDistance).toFixed(1)}, ${(normal.y * soundDistance).toFixed(1)}, ${(normal.z * soundDistance).toFixed(1)})m`;
+
+          const ax = Math.abs(normal.x), ay = Math.abs(normal.y), az = Math.abs(normal.z);
+          if (ax >= ay && ax >= az) axisReadout.textContent = normal.x >= 0 ? '+X Right' : '-X Left';
+          else if (ay >= ax && ay >= az) axisReadout.textContent = normal.y >= 0 ? '+Y Up' : '-Y Down';
+          else axisReadout.textContent = normal.z >= 0 ? '+Z Front' : '-Z Back';
+
+          // Expanding shockwave pulse rings
+          for (let i = pulseRings.length - 1; i >= 0; i--) {
+            const ring = pulseRings[i];
+            ring.progress += 0.032;
+            ring.alpha = Math.max(0, 1 - ring.progress);
+            if (ring.progress >= 1) { pulseRings.splice(i, 1); continue; }
+            const n = ring.normal;
+            const dist = 1.0 + ring.progress * 0.9;
+            const rr = 0.08 + ring.progress * 0.52;
+            const ref = Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+            const u = Haptic3D.normalizeVec({ x: n.y * ref.z - n.z * ref.y, y: n.z * ref.x - n.x * ref.z, z: n.x * ref.y - n.y * ref.x });
+            const v = Haptic3D.normalizeVec({ x: n.y * u.z - n.z * u.y, y: n.z * u.x - n.x * u.z, z: n.x * u.y - n.y * u.x });
+            ctx.beginPath();
+            for (let deg = 0; deg <= 360; deg += 12) {
+              const rad = (deg * Math.PI) / 180;
+              const pr = project({
+                x: n.x * dist + (u.x * Math.cos(rad) + v.x * Math.sin(rad)) * rr,
+                y: n.y * dist + (u.y * Math.cos(rad) + v.y * Math.sin(rad)) * rr,
+                z: n.z * dist + (u.z * Math.cos(rad) + v.z * Math.sin(rad)) * rr
+              });
+              if (deg === 0) ctx.moveTo(pr.x, pr.y);
+              else ctx.lineTo(pr.x, pr.y);
+            }
+            ctx.strokeStyle = `rgba(34, 211, 238, ${ring.alpha.toFixed(3)})`;
+            ctx.lineWidth = 2.8 * ring.alpha + 1;
+            ctx.stroke();
+          }
+
+          // Surface normal arrow & glowing sound emitter orb
+          const emitterScale = 1.32 + (soundDistance / 12) * 0.35;
+          const origin = project({ x: 0, y: 0, z: 0 });
+          const surf = project(normal);
+          const emitterPt = project({ x: normal.x * emitterScale, y: normal.y * emitterScale, z: normal.z * emitterScale });
+
+          ctx.save();
+          ctx.shadowColor = '#22d3ee';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.moveTo(origin.x, origin.y);
+          ctx.lineTo(emitterPt.x, emitterPt.y);
+          ctx.strokeStyle = normal.z >= 0 ? '#22d3ee' : 'rgba(34, 211, 238, 0.45)';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(surf.x, surf.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fill();
+
+          ctx.shadowColor = '#f59e0b';
+          ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.arc(emitterPt.x, emitterPt.y, 7, 0, Math.PI * 2);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fill();
+          ctx.strokeStyle = '#fef3c7';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+      } catch (err) {
+        console.error('Arcball render loop error:', err);
+      }
+      requestAnimationFrame(animate);
+    }
+
+    /* UI Button Listeners */
+    toggleHoldBtn.addEventListener('click', () => toggleHoldLock());
+
+    enableAudioBtn.addEventListener('click', () => {
+      toggleOrEnableAudio(!audioEnabled).catch(err => showToast('Audio error: ' + err.message));
+    });
+
+    document.querySelectorAll('.sound-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeSoundId = btn.dataset.sound;
+        document.querySelectorAll('.sound-btn').forEach(b => {
+          const active = b.dataset.sound === activeSoundId;
+          b.className = active
+            ? 'sound-btn py-2 px-2 rounded-lg text-[11px] font-medium border border-cyan-500/50 bg-cyan-500/15 text-cyan-200 cursor-pointer transition'
+            : 'sound-btn py-2 px-2 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-600 cursor-pointer transition';
+        });
+        updateAnalysisUI(activeSoundId);
+      });
+    });
+
+    distanceSlider.addEventListener('input', (e) => {
+      soundDistance = parseFloat(e.target.value);
+      distanceValue.textContent = `${soundDistance.toFixed(1)} m`;
+      spatial.preset.distance = soundDistance;
+    });
+
+    dampingSlider.addEventListener('input', (e) => {
+      damping = parseFloat(e.target.value);
+      dampingValue.textContent = damping.toFixed(2);
+    });
+
+    restSlider.addEventListener('input', (e) => {
+      restThreshold = parseFloat(e.target.value);
+      restValue.textContent = restThreshold.toFixed(4);
+    });
+
+    document.getElementById('testMobileBtn').addEventListener('click', () => {
+      const normal = Haptic3D.toNormal(orientation);
+      haptic.pulseMobile(normal, { intensity: 1.0, durationMs: 140 });
+      hapticLog.textContent = haptic.lastReport;
+      pulseRings.push({ normal: { ...normal }, progress: 0, alpha: 1 });
+      showToast('pulseMobile() called');
+    });
+
+    document.getElementById('testJoystickBtn').addEventListener('click', () => {
+      const normal = Haptic3D.toNormal(orientation);
+      haptic.pulseJoystick(normal, { intensity: 1.0, durationMs: 180 });
+      hapticLog.textContent = haptic.lastReport;
+      pulseRings.push({ normal: { ...normal }, progress: 0, alpha: 1 });
+      showToast('pulseJoystick() called');
+    });
+
+    document.getElementById('resetQuatBtn').addEventListener('click', () => {
+      orientation = Haptic3D.qIdentity();
+      angularVelocity = 0;
+      pulsePending = false;
+      setStatus('READY', 'bg-slate-400');
+    });
+
+    /* Preset JSON Import / Export */
+    function downloadTextFile(filename, content, mime = 'text/plain') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('exportPresetBtn').addEventListener('click', () => {
+      downloadTextFile('spatial-preset.json', spatial.exportPresetJSON(), 'application/json');
+      showToast('Exported spatial-preset.json');
+    });
+
+    document.getElementById('presetFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const preset = spatial.loadPresetJSON(text);
+        soundDistance = preset.distance || soundDistance;
+        distanceSlider.value = soundDistance;
+        distanceValue.textContent = `${Number(soundDistance).toFixed(1)} m`;
+        showToast('Preset JSON loaded');
+      } catch (err) {
+        showToast('Invalid preset JSON: ' + err.message);
+      }
+      e.target.value = '';
+    });
+
+    /* Export Libraries Modal */
+    const exportModal = document.getElementById('exportModal');
+    const exportCodePreview = document.getElementById('exportCodePreview');
+    let currentTab = 'haptic';
+
+    function getExportContent(tab) {
+      if (tab === 'haptic') {
+        return {
+          filename: 'haptic3d.js',
+          code: `// haptic3d.js — Zero-dependency 3D Vibration & Quaternion Library\nexport ${Haptic3D.toString()}\n`
+        };
+      }
+      if (tab === 'sound') {
+        return {
+          filename: 'spatial-sound-wrapper.js',
+          code: `// spatial-sound-wrapper.js — Preload, Analyze & HRTF Spatial Wrapper\nexport ${SpatialSoundWrapper.toString()}\n`
+        };
+      }
+      return {
+        filename: 'spatial-preset.json',
+        code: spatial.exportPresetJSON()
+      };
+    }
+
+    function renderExportTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.export-tab').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'export-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer'
+          : 'export-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 cursor-pointer';
+      });
+      exportCodePreview.textContent = getExportContent(tab).code;
+    }
+
+    document.getElementById('openExportBtn').addEventListener('click', () => {
+      renderExportTab(currentTab);
+      exportModal.classList.remove('hidden');
+      exportModal.classList.add('flex');
+    });
+
+    document.getElementById('closeExportBtn').addEventListener('click', () => {
+      exportModal.classList.add('hidden');
+      exportModal.classList.remove('flex');
+    });
+
+    document.querySelectorAll('.export-tab').forEach(btn => {
+      btn.addEventListener('click', () => renderExportTab(btn.dataset.tab));
+    });
+
+    document.getElementById('copyCodeBtn').addEventListener('click', () => {
+      const { code, filename } = getExportContent(currentTab);
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied ${filename}`);
+      } catch (_) {
+        showToast('Copy failed');
+      }
+      ta.remove();
+    });
+
+    document.getElementById('downloadCodeBtn').addEventListener('click', () => {
+      const { code, filename } = getExportContent(currentTab);
+      downloadTextFile(filename, code, filename.endsWith('.json') ? 'application/json' : 'text/javascript');
+      showToast(`Downloaded ${filename}`);
+    });
+
+    /* Start immediately with ResizeObserver (no window.load dependency) */
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(resizeCanvas).observe(canvasStage);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    animate();
+  </script>
+</body>
+</html>
