@@ -4,6 +4,8 @@
 
 [Demo](https://linkowski.itch.io/spatiallibs)
 
+![haptic vib and 3d sound library]()
+
 ### Architecture Overview
 
 The codebase is split into two standalone ES modules and a JSON spatial preset schema, plus a self-contained browser demo (index.html):
